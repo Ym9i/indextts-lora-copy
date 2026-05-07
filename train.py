@@ -533,26 +533,22 @@ class Trainer:
         
         self.model.eval()
         
-        model_to_save = self.model
-        
         if merge_lora:
             logger.info("Merging LoRA weights into the model for saving...")
             if unload_after_merge:
-                # 为了在不影响继续训练的情况下保存完全融合的模型，我们创建一个深拷贝
-                # 注意：这可能会消耗较多内存和时间
-                logger.info("Creating a deep copy of the model for a clean merge. This may take a moment...")
-                model_to_save = copy.deepcopy(self.model)
-                
-                # 在深拷贝上进行融合与卸载
-                fused_inference_model = model_to_save.inference_model.merge_and_unload()
-                model_to_save.inference_model = fused_inference_model
-                logger.info("LoRA weights merged and unloaded in the copied model.")
+                # Merge adapters in-place, save state dict, then unmerge to keep training
+                logger.info("Merging LoRA adapters in-place for checkpoint save...")
+                self.model.inference_model.merge_adapter()
+                state_dict = self.model.state_dict()
+                self.model.inference_model.unmerge_adapter()
+                logger.info("LoRA weights merged, state dict captured, and adapters unmerged.")
             else:
                 # 如果只是临时融合，直接在原模型上操作，后续再unmerge
                 self.model.inference_model.merge_adapter()
-    
-        # 保存模型状态和说话人信息
-        state_dict = model_to_save.state_dict()
+                state_dict = self.model.state_dict()
+        else:
+            state_dict = self.model.state_dict()
+
         checkpoint_data = {
             'model': state_dict,
             'speakers': self.speaker_list,  # 保存说话人列表
@@ -560,17 +556,14 @@ class Trainer:
                                  for speaker_id, param in self.speaker_mean_conditions.items()}
         }
         
-        torch.save(checkpoint_data, checkpoint_path)
+        torch.save(checkpoint_data, checkpoint_path + ".tmp")
+        os.replace(checkpoint_path + ".tmp", checkpoint_path)
         logger.info(f"Checkpoint saved to: {checkpoint_path}")
         logger.info(f"Saved conditions for speakers: {self.speaker_list}")
     
-        # 如果创建了深拷贝，清理它
-        if merge_lora and unload_after_merge:
-            del model_to_save
-            clear_torch_cache()
-            logger.info("Cleaned up the temporary merged model.")
-        
-        # 如果是临时融合，恢复模型状态以便继续训练
+        clear_torch_cache()
+
+        # 如果是临时融合（unload_after_merge=False），恢复模型状态以便继续训练
         if merge_lora and not unload_after_merge:
             logger.info("Unmerging LoRA weights to continue training...")
             self.model.inference_model.unmerge_adapter()

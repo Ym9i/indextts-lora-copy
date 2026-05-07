@@ -11,7 +11,15 @@ from transformers import (
     LogitsProcessorList,
 )
 from transformers.modeling_outputs import CausalLMOutputWithCrossAttentions
-from transformers.utils.model_parallel_utils import assert_device_map, get_device_map
+try:
+    from transformers.utils.model_parallel_utils import assert_device_map, get_device_map
+except ImportError:
+    # transformers >= 4.45 removed model_parallel_utils; provide minimal shims
+    def assert_device_map(device_map, num_blocks):
+        pass
+
+    def get_device_map(n_layers, devices):
+        return {i: devices[0] for i in range(n_layers)}
 
 from indextts.gpt.conformer_encoder import ConformerEncoder
 from indextts.gpt.perceiver import PerceiverResampler

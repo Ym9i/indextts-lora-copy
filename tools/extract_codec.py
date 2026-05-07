@@ -307,11 +307,21 @@ def parse_audio_line(line: str) -> Tuple[str, str]:
     line = line.strip()
     if not line:
         raise ValueError("空行")
-    
+
+    # 以音频文件路径结尾处（.wav/.mp3 等扩展名后）作为分割点
+    import re
+    m = re.match(r'^(.*?\.(wav|mp3|flac|ogg|m4a))[\s\t|]+(.+)$', line, re.IGNORECASE)
+    if m:
+        wav_path = m.group(1).strip()
+        txt = m.group(3).strip()
+        return wav_path, txt
+
     if "\t" in line:
-        return line.split("\t", 1)
+        wav_path, txt = line.split("\t", 1)
+        return wav_path.strip(), txt.strip()
     elif "|" in line:
-        return line.split("|", 1)
+        wav_path, txt = line.split("|", 1)
+        return wav_path.strip(), txt.strip()
     else:
         raise ValueError(f"不支持的格式: {line}")
 
