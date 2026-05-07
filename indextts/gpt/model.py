@@ -207,14 +207,24 @@ class GPT2InferenceModel(GPT2PreTrainedModel, GenerationMixin):
     @staticmethod
     def _reorder_cache(past, beam_idx):
         """
-        This function is used to re-order the :obj:`past_key_values` cache if
-        :meth:`~transformers.PreTrainedModel.beam_search` or :meth:`~transformers.PreTrainedModel.beam_sample` is
-        called. This is required to match :obj:`past_key_values` with the correct beam_idx at every generation step.
+        Re-order past_key_values cache for beam search.
+        Handles both legacy tuple-of-tuples format and the DynamicCache
+        object introduced in transformers >= 4.38.
         """
+        # New-style DynamicCache (transformers >= 4.38)
+        try:
+            from transformers.cache_utils import Cache
+            if isinstance(past, Cache):
+                return past.reorder_cache(beam_idx)
+        except ImportError:
+            pass
+
+        # Legacy tuple-of-tuples format
         return tuple(
             tuple(
                 past_state.index_select(0, beam_idx.to(past_state.device))
                 for past_state in layer_past
+                if past_state is not None
             )
             for layer_past in past
         )
