@@ -219,12 +219,11 @@ class GPT2InferenceModel(GPT2PreTrainedModel, GenerationMixin):
         except ImportError:
             pass
 
-        # Legacy tuple-of-tuples format
+        # Legacy tuple-of-tuples format — preserve None entries to keep structure intact
         return tuple(
             tuple(
-                past_state.index_select(0, beam_idx.to(past_state.device))
+                past_state.index_select(0, beam_idx.to(past_state.device)) if past_state is not None else None
                 for past_state in layer_past
-                if past_state is not None
             )
             for layer_past in past
         )
